@@ -74,7 +74,7 @@ public sealed class LinkServiceTests
         var send = (ApiMemberModel)Assert.Single(build.Context.ApiCatalog.FindByDocumentationId("M:Contoso.Library.Client.Send(Contoso.Library.Message,System.Int32)"));
 
         Assert.Equal("Send(Contoso.Library.Message,System.Int32)", build.Context.Links!.GetMemberAnchor(send));
-        Assert.Equal("Send-overloads", RouteNames.GetOverloadAnchor(send.OverloadName));
+        Assert.Equal("Send-overloads", build.Context.Links!.GetOverloadAnchor(send));
         Assert.Equal("/api/Contoso.Library.Client.html#Send-overloads", build.Context.Links!.GetOverloadGroupUrl(send));
     }
 

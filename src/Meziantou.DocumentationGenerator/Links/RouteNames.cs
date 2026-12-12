@@ -73,7 +73,11 @@ internal static partial class RouteNames
         return memberId.StartsWith(typeName + ".", StringComparison.Ordinal) ? memberId[(typeName.Length + 1)..] : memberId;
     }
 
-    public static string GetOverloadAnchor(string overloadName) => overloadName + "-overloads";
+    /// <summary>
+    /// The anchor of an overload group. Groups of several categories can get the same anchor from this method.
+    /// <see cref="LinkService.GetOverloadAnchor"/> disambiguates them, and is the method to call for an anchor in a page.
+    /// </summary>
+    public static string GetPreferredOverloadAnchor(string overloadName) => overloadName + "-overloads";
 
     /// <summary>Stable 8-character hash used to disambiguate colliding routes.</summary>
     public static string GetStableHash(string value)

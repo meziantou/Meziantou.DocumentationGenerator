@@ -77,7 +77,7 @@
                         var members = group.ToList();
                         if (members.Count > 1)
                         {
-                            <div class="overload-group" id="@RouteNames.GetOverloadAnchor(group.Key)">
+                            <div class="overload-group" id="@Site.Links.GetOverloadAnchor(members[0])">
                                 <h3>@(category.Key is ApiMemberCategory.Constructor ? Type.PrimaryType.Name : group.Key) overloads</h3>
                                 @foreach (var member in members)
                                 {
