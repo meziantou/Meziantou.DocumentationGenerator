@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Meziantou.DocumentationGenerator.Api;
 using Meziantou.DocumentationGenerator.Build;
 using Meziantou.DocumentationGenerator.Cli;
@@ -262,6 +263,59 @@ public sealed class ExtensionMemberTests
         Assert.Equal("string.Repeat(System.Int32)", links.GetMemberAnchor(GetMember("M:Contoso.Ext.StringExtensions.Repeat(System.String,System.Int32)")));
 
         ApiMemberModel GetMember(string implementationId) => Assert.IsType<ApiMemberModel>(Assert.Single(build.Context.ApiCatalog.FindByDocumentationId(implementationId)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("int a")]
+    public async Task SearchIndex_SeparatesPropertiesAndMethodsWithTheSameReceiverAndName(string parameters)
+    {
+        var assembly = TestCompiler.Compile("Contoso.Mixed", $$"""
+            namespace Contoso.Mixed
+            {
+                /// <summary>Extensions.</summary>
+                public static class E
+                {
+                    extension(int v)
+                    {
+                        /// <summary>The property.</summary>
+                        public int Foo => 0;
+                    }
+
+                    extension(int? v)
+                    {
+                        /// <summary>The method.</summary>
+                        public void Foo({{parameters}}) { }
+                    }
+                }
+            }
+            """);
+        var package = new TestPackageBuilder("Contoso.Mixed", "1.0.0")
+            .AddFile("README.md", "x")
+            .AddFile("lib/net10.0/Contoso.Mixed.dll", assembly.Assembly)
+            .AddFile("lib/net10.0/Contoso.Mixed.xml", assembly.Xml);
+
+        await using var site = await SiteBuilder.BuildAsync([package]);
+        Assert.Equal(ExitCodes.Success, site.Result.ExitCode, site.Result.AllOutput);
+        var document = HtmlDocumentLoader.Parse(site.ReadFile("api/Contoso.Mixed.E.html"));
+
+        // The page lists the members in separate sections, so they are not overloads of each other and each one has its own entry
+        using var index = JsonDocument.Parse(site.ReadFile("_assets/search-index.json"));
+        var entries = index.RootElement.GetProperty("items").EnumerateArray()
+            .Where(item => item[0].GetString() == "int.Foo")
+            .ToDictionary(item => item[2].GetString()!, item => item[1].GetString()!, StringComparer.Ordinal);
+        Assert.Equal(["method", "property"], entries.Keys.Order(StringComparer.Ordinal));
+        Assert.Contains("The property.", GetTarget(entries["property"]).TextContent, StringComparison.Ordinal);
+        Assert.Contains("The method.", GetTarget(entries["method"]).TextContent, StringComparison.Ordinal);
+
+        Element GetTarget(string url)
+        {
+            var parts = url.Split('#');
+            Assert.Equal("api/Contoso.Mixed.E.html", parts[0]);
+            var target = document.GetElementById(Uri.UnescapeDataString(parts[1]));
+            Assert.NotNull(target);
+            return target;
+        }
     }
 
     [Fact]

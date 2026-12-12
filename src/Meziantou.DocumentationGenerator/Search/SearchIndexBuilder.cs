@@ -49,11 +49,12 @@ internal static class SearchIndexBuilder
                     continue;
 
                 items.Add(new SearchItem(type.DisplayName, route.FilePath, ApiRenderHelper.GetTypeKind(type).ToLowerInvariant(), packageIndex, type.QualifiedDisplayName, Frameworks(type)));
-                foreach (var group in type.Members.Where(m => m.Category is not ApiMemberCategory.EnumValue).GroupBy(m => m.OverloadName, StringComparer.Ordinal))
+                // Same groups as the type page: it lists the members by category, so a property and a method with the same name are not overloads
+                foreach (var group in type.Members.Where(m => m.Category is not ApiMemberCategory.EnumValue).GroupBy(m => (m.Category, m.OverloadName)))
                 {
                     var members = group.ToList();
                     var member = members[0];
-                    var anchor = members.Count > 1 ? RouteNames.GetOverloadAnchor(group.Key) : site.Links.GetMemberAnchor(member);
+                    var anchor = members.Count > 1 ? RouteNames.GetOverloadAnchor(group.Key.OverloadName) : site.Links.GetMemberAnchor(member);
                     var name = member.Category switch
                     {
                         ApiMemberCategory.Constructor => type.PrimaryType.Name,
