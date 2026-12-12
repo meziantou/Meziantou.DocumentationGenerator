@@ -28,6 +28,7 @@ internal sealed partial class LinkService
     private readonly Dictionary<string, SiteRoute> _routesByPath = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<ApiTypeModel, SiteRoute> _typeRoutes = [];
     private readonly Dictionary<ApiMemberModel, string> _disambiguatedMemberAnchors = [];
+    private readonly HashSet<(ApiTypeModel Type, string OverloadName)> _sharedOverloadNames = [];
 
     public LinkService(SiteConfiguration configuration, ApiCatalog catalog, DiagnosticBag diagnostics)
     {
@@ -57,6 +58,7 @@ internal sealed partial class LinkService
             var types = catalog.Packages.SelectMany(p => p.GetAllTypes()).ToList();
             RegisterTypeRoutes(types);
             DisambiguateMemberAnchors(types);
+            DisambiguateOverloadAnchors(types);
         }
     }
 
@@ -102,6 +104,18 @@ internal sealed partial class LinkService
     /// </remarks>
     public string GetMemberAnchor(ApiMemberModel member) => _disambiguatedMemberAnchors.GetValueOrDefault(member) ?? RouteNames.GetPreferredMemberAnchor(member);
 
+    /// <summary>The anchor, in the page of its type, of the overload group that contains a member.</summary>
+    /// <remarks>
+    /// The page has one group per category. Extension blocks whose receiver types have the same short name can declare several
+    /// properties and several methods with the same name: the anchors of those groups end with the category, as in
+    /// <c>Timer.Elapsed-overloads--property</c> and <c>Timer.Elapsed-overloads--method</c>.
+    /// </remarks>
+    public string GetOverloadAnchor(ApiMemberModel member)
+    {
+        var anchor = RouteNames.GetPreferredOverloadAnchor(member.OverloadName);
+        return _sharedOverloadNames.Contains((member.DeclaringType, member.OverloadName)) ? anchor + "--" + member.Category.ToString().ToLowerInvariant() : anchor;
+    }
+
     public string? GetUrl(ApiSymbolModel symbol)
     {
         return symbol switch
@@ -114,7 +128,7 @@ internal sealed partial class LinkService
 
     public string? GetOverloadGroupUrl(ApiMemberModel member)
     {
-        return GetTypeRoute(member.DeclaringType) is { } route ? Urls.GetUrl(route.FilePath, RouteNames.GetOverloadAnchor(member.OverloadName)) : null;
+        return GetTypeRoute(member.DeclaringType) is { } route ? Urls.GetUrl(route.FilePath, GetOverloadAnchor(member)) : null;
     }
 
     public bool TryGetRoute(string filePath, out SiteRoute route) => _routesByPath.TryGetValue(filePath, out route!);
@@ -462,6 +476,24 @@ internal sealed partial class LinkService
                 {
                     _disambiguatedMemberAnchors.Add(member, group.Key + "--" + RouteNames.GetStableHash(member.DocumentationId));
                 }
+            }
+        }
+    }
+
+    private void DisambiguateOverloadAnchors(IEnumerable<ApiTypeModel> types)
+    {
+        foreach (var type in types)
+        {
+            // Same groups as the type page, which only gives an anchor to the groups of several members
+            var sharedNames = type.Members
+                .GroupBy(m => (m.Category, m.OverloadName))
+                .Where(g => g.Count() > 1)
+                .GroupBy(g => g.Key.OverloadName, StringComparer.Ordinal)
+                .Where(g => g.Count() > 1);
+
+            foreach (var group in sharedNames)
+            {
+                _sharedOverloadNames.Add((type, group.Key));
             }
         }
     }

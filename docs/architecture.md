@@ -233,7 +233,10 @@ The following table shows deployment URLs, not the relative attribute values emi
   `IEnumerable<T?>.WhereNotNull--1a2b3c4d`. A member gets the suffix when a second block declares the same member,
   and loses it when it is the only one left. The anchors of the implementation methods never change.
 - Overload groups get the anchor `{Name}-overloads` (`#ctor-overloads` for constructors, `{Receiver}.{Name}-overloads`
-  for extension members).
+  for extension members). Each category (properties, methods, ...) has its own groups. When extension blocks whose
+  receiver types have the same short name declare several properties and several methods with the same name, the anchors
+  of these groups are suffixed with `--` and the category: `Timer.Elapsed-overloads--property` and
+  `Timer.Elapsed-overloads--method`.
 - Fragments are percent-encoded in `href` attributes, the `id` attribute keeps the raw value.
 - Heading anchors in authored pages follow the GitHub slug rules; duplicates get `-1`, `-2` suffixes in
   document order.

@@ -319,6 +319,66 @@ public sealed class ExtensionMemberTests
     }
 
     [Fact]
+    public async Task OverloadAnchors_AreUniqueWhenPropertiesAndMethodsHaveTheSameReceiverAndName()
+    {
+        var assembly = TestCompiler.Compile("Contoso.Timers", """
+            namespace Contoso.Timers
+            {
+                /// <summary><see cref="M:Contoso.Timers.E.Foo">Foo</see>, <see cref="M:Contoso.Timers.E.get_Foo">get_Foo</see>, <see cref="M:Contoso.Timers.E.Bar">Bar</see>.</summary>
+                public static class E
+                {
+                    extension(A.Timer v)
+                    {
+                        public int Foo => 0;
+                        public void Bar() { }
+                    }
+
+                    extension(B.Timer v)
+                    {
+                        public int Foo => 0;
+                        public void Bar() { }
+                    }
+
+                    extension(C.Timer v) { public void Foo() { } }
+                    extension(D.Timer v) { public void Foo() { } }
+                }
+            }
+
+            namespace Contoso.Timers.A { public class Timer { } }
+            namespace Contoso.Timers.B { public class Timer { } }
+            namespace Contoso.Timers.C { public class Timer { } }
+            namespace Contoso.Timers.D { public class Timer { } }
+            """);
+        var package = new TestPackageBuilder("Contoso.Timers", "1.0.0")
+            .AddFile("README.md", "x")
+            .AddFile("lib/net10.0/Contoso.Timers.dll", assembly.Assembly)
+            .AddFile("lib/net10.0/Contoso.Timers.xml", assembly.Xml);
+
+        await using var site = await SiteBuilder.BuildAsync([package]);
+        Assert.Equal(ExitCodes.Success, site.Result.ExitCode, site.Result.AllOutput);
+        var document = HtmlDocumentLoader.Parse(site.ReadFile("api/Contoso.Timers.E.html"));
+
+        // Only the groups that share a name in several categories get the category in their anchor
+        Assert.Equal(["section-property", "section-method", "section-method"], new[] { "Timer.Foo-overloads--property", "Timer.Foo-overloads--method", "Timer.Bar-overloads" }.Select(GetSection));
+        Assert.Null(document.GetElementById("Timer.Foo-overloads"));
+
+        using var index = JsonDocument.Parse(site.ReadFile("_assets/search-index.json"));
+        var entries = index.RootElement.GetProperty("items").EnumerateArray()
+            .Where(item => item[1].GetString()!.StartsWith("api/Contoso.Timers.E.html#", StringComparison.Ordinal))
+            .Select(item => item[2].GetString() + " " + item[1].GetString())
+            .Order(StringComparer.Ordinal);
+        Assert.Equal(["method api/Contoso.Timers.E.html#Timer.Bar-overloads", "method api/Contoso.Timers.E.html#Timer.Foo-overloads--method", "property api/Contoso.Timers.E.html#Timer.Foo-overloads--property"], entries);
+
+        // References to every overload lead to the group of their category
+        var links = document.QuerySelectorAll<Element>("a")
+            .Where(a => a.TextContent is "Foo" or "get_Foo" or "Bar")
+            .Select(a => a.TextContent + " " + a.GetAttribute("href"));
+        Assert.Equal(["Foo Contoso.Timers.E.html#Timer.Foo-overloads--method", "get_Foo Contoso.Timers.E.html#Timer.Foo-overloads--property", "Bar Contoso.Timers.E.html#Timer.Bar-overloads"], links);
+
+        string? GetSection(string anchor) => document.GetElementById(anchor)!.ParentElement!.GetAttribute("aria-labelledby");
+    }
+
+    [Fact]
     public async Task ExtensionBlocks_DoNotReportDiagnostics()
     {
         await using var build = await BuildAsync();
